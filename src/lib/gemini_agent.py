@@ -20,11 +20,12 @@ RESORTS = [
 def _fallback(report: dict[str, Any]) -> dict[str, Any]:
     """Return a transparent local result when Vertex credentials are unavailable."""
     return {
-        "headline": "Northeast ski weather briefing",
-        "summary": "NOAA data is available. Connect Vertex AI to generate the ski-focused narrative.",
-        "resort_notes": [],
-        "sources": [report.get("source_url", "https://api.weather.gov")],
-        "generated_by": "fallback",
+        "report": (
+            "Northeast weather report\n\n"
+            "Hazards: not available\n\n"
+            "Resort conditions: not available\n\n"
+            f"Sources: {report.get('source_url', 'https://api.weather.gov')}"
+        )
     }
 
 
@@ -53,10 +54,10 @@ Write a concise, newsroom-style briefing for Vermont ski travelers, with special
 attention to Killington Resort. Compare snowfall and rain totals, freezing risk,
 wind, and timing. Never invent a value; say 'not available' when needed.
 
-Return JSON with exactly these fields:
-headline (string), summary (string), resort_notes (array of objects with resort,
-snowfall_total_in, rain_total_in, outlook, confidence), hazards (array of strings),
-sources (array of strings).
+Return JSON with exactly one field: `report`. The value must be one concise,
+plain-text final weather report with these titled sections: Hazards, Resort
+Conditions, and Sources. Include all relevant resort conditions in the prose.
+Do not return arrays, objects, metadata, or any other fields.
 
 Resorts: {json.dumps(RESORTS)}
 NOAA report: {json.dumps(report, separators=(',', ':'))}
@@ -69,17 +70,10 @@ NOAA report: {json.dumps(report, separators=(',', ':'))}
             response_schema={
                 "type": "OBJECT",
                 "properties": {
-                    "headline": {"type": "STRING"},
-                    "summary": {"type": "STRING"},
-                    "resort_notes": {"type": "ARRAY", "items": {"type": "OBJECT"}},
-                    "hazards": {"type": "ARRAY", "items": {"type": "STRING"}},
-                    "sources": {"type": "ARRAY", "items": {"type": "STRING"}},
+                    "report": {"type": "STRING"},
                 },
-                "required": ["headline", "summary", "resort_notes", "hazards", "sources"],
+                "required": ["report"],
             },
         ),
     )
-    result = json.loads(response.text)
-    result["generated_by"] = "gemini"
-    result["model"] = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-    return result
+    return json.loads(response.text)
