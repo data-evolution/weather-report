@@ -1,0 +1,28 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - us-east1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/northeast-weather-report:$COMMIT_SHA
+      - .
+
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - us-east1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/northeast-weather-report:$COMMIT_SHA
+
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - jobs
+      - deploy
+      - northeast-weather-report
+      - --image=us-east1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/northeast-weather-report:$COMMIT_SHA
+      - --region=us-east1
+
+images:
+  - us-east1-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/northeast-weather-report:$COMMIT_SHA
+
+options:
+  logging: CLOUD_LOGGING_ONLY
