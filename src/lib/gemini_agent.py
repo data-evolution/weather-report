@@ -67,7 +67,7 @@ Resorts: {json.dumps(RESORTS)}
 NOAA report: {json.dumps(report, separators=(',', ':'))}
 """
     response = client.models.generate_content(
-        model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+        model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
         contents=prompt,
         config=GenerateContentConfig(
             response_mime_type="application/json",
