@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -43,6 +44,27 @@ CITIES = {
 }
 
 
+def upload_output(output_dir: Path) -> list[str]:
+    """Upload report artifacts to Cloud Storage when REPORT_BUCKET is set."""
+    bucket_name = os.getenv("REPORT_BUCKET")
+    if not bucket_name:
+        return []
+
+    from google.cloud import storage
+
+    client = storage.Client()
+    bucket = client.bucket(bucket_name)
+    uploaded = []
+    for path in output_dir.iterdir():
+        if not path.is_file():
+            continue
+        blob = bucket.blob(path.name)
+        content_type = "application/json" if path.suffix == ".json" else "image/svg+xml" if path.suffix == ".svg" else "image/png"
+        blob.upload_from_filename(path, content_type=content_type)
+        uploaded.append(path.name)
+    return uploaded
+
+
 def build_report() -> dict:
     cities = [hourly_forecast(name, latitude, longitude) for name, (latitude, longitude) in CITIES.items()]
     resorts = [
@@ -68,7 +90,8 @@ def main() -> None:
     charts = create_charts(report, OUTPUT_DIR)
     report["charts"] = charts
     (OUTPUT_DIR / "northeast-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(f"Wrote report and {len(charts)} charts to {OUTPUT_DIR}")
+    uploaded = upload_output(OUTPUT_DIR)
+    print(f"Wrote report and {len(charts)} charts to {OUTPUT_DIR}; uploaded {len(uploaded)} artifacts")
 
 
 if __name__ == "__main__":

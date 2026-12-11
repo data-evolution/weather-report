@@ -27,3 +27,7 @@ gcloud auth application-default login
 
 Without credentials, the pipeline still runs and writes a transparent fallback
 briefing instead of fabricating weather commentary.
+
+When `REPORT_BUCKET` is set, the job uploads `northeast-report.json` and all
+generated charts to that Cloud Storage bucket. The runtime service account needs
+`roles/storage.objectCreator` on the bucket.
