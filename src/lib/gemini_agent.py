@@ -58,10 +58,12 @@ freezing risk, wind, and timing. Never invent a value; say 'not available' when 
 Include a heading named "Killington Commentary" followed by exactly 60 words
 focused on Killington's ski implications. Keep the other resort notes concise.
 
-Return JSON with exactly one field: `report`. The value must be one concise,
-plain-text final weather report with these titled sections: Hazards, Resort
-Conditions, and Sources. Include all relevant resort conditions in the prose.
-Do not return arrays, objects, metadata, or any other fields.
+Return JSON with exactly one field: `report`. The value must be one cohesive,
+plain-text Northeast Snow Report for readers planning mountain travel. Do not
+split it into titled sections such as Hazards or Resort Conditions. Integrate
+the important weather risks, snow and rain totals, temperatures, wind, timing,
+resort-by-resort conditions, and NOAA sources into a concise narrative. Do not
+return arrays, objects, metadata, or any other fields.
 
 Resorts: {json.dumps(RESORTS)}
 NOAA report: {json.dumps(report, separators=(',', ':'))}

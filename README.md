@@ -12,10 +12,10 @@ python src/main.py
 ```
 
 The report is written to `output/northeast-report.json` as one top-level `report`
-string containing the Hazards, Resort Conditions, and Sources sections. It is
-generated from NOAA-derived rain, snowfall, and hourly forecast data by the Gemini
-API through Vertex AI, with explicit attention to Killington, Stowe, Sugarbush,
-Jay Peak, Stratton, and Mount Snow.
+string containing a cohesive Northeast Snow Report. It is generated from
+NOAA-derived rain, snowfall, and hourly forecast data by the Gemini API through
+Vertex AI, with explicit attention to Killington, Stowe, Sugarbush, Jay Peak,
+Stratton, and Mount Snow.
 
 For local Gemini generation, authenticate with Application Default Credentials and set:
 
