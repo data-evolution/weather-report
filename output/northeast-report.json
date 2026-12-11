@@ -19779,17 +19779,5 @@
       "wave_height_m": 0.6,
       "wave_height_ft": 2.0
     }
-  ],
-  "charts": [
-    "temperature-forecast.svg",
-    "temperature-forecast.png",
-    "precipitation-probability.svg",
-    "precipitation-probability.png",
-    "us-pressure-snapshot.svg",
-    "us-pressure-snapshot.png",
-    "precipitation-pattern.svg",
-    "precipitation-pattern.png",
-    "coastal-wave-heights.svg",
-    "coastal-wave-heights.png"
   ]
 }

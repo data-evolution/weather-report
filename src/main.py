@@ -5,7 +5,6 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-from lib.charts import create_charts
 from lib.gemini_agent import RESORTS, generate_ski_brief
 from lib.noaa import coastal_wave_heights, hourly_forecast
 
@@ -56,11 +55,10 @@ def upload_output(output_dir: Path) -> list[str]:
     bucket = client.bucket(bucket_name)
     uploaded = []
     for path in output_dir.iterdir():
-        if not path.is_file():
+        if not path.is_file() or path.suffix != ".json":
             continue
         blob = bucket.blob(path.name)
-        content_type = "application/json" if path.suffix == ".json" else "image/svg+xml" if path.suffix == ".svg" else "image/png"
-        blob.upload_from_filename(path, content_type=content_type)
+        blob.upload_from_filename(path, content_type="application/json")
         uploaded.append(path.name)
     return uploaded
 
@@ -87,11 +85,9 @@ def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     report = build_report()
     report["ski_brief"] = generate_ski_brief(report)
-    charts = create_charts(report, OUTPUT_DIR)
-    report["charts"] = charts
     (OUTPUT_DIR / "northeast-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     uploaded = upload_output(OUTPUT_DIR)
-    print(f"Wrote report and {len(charts)} charts to {OUTPUT_DIR}; uploaded {len(uploaded)} artifacts")
+    print(f"Wrote weather report to {OUTPUT_DIR}; uploaded {len(uploaded)} report artifact(s)")
 
 
 if __name__ == "__main__":
