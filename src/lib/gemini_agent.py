@@ -58,12 +58,15 @@ subject and meaningful comparisons across the Vermont resorts. Compare snowfall
 and rain totals, freezing risk, wind, timing, and travel impacts. Never invent a
 value; say 'not available' when needed.
 
-Write 3 to 6 connected paragraphs with a compelling lede, vivid but accurate
-language, active voice, and clean transitions suitable for a local news site.
-Make the story catchy without exaggerating or inventing claims. Do not add a
-title, section labels, bullet points, lists, repeated headings, or phrases such
-as "Hazards", "Resort Conditions", or "Killington Commentary". End with a
-concise sources sentence identifying NOAA National Weather Service data.
+Write 4 to 5 connected paragraphs and aim for approximately 500 words, with a
+compelling lede, vivid but accurate language, active voice, and clean transitions
+suitable for a local news site. Prioritize the most important resort conditions,
+travel impacts, temperatures, winds, precipitation timing, and reliable totals;
+avoid repeating details or listing every hourly value. Make the story catchy
+without exaggerating or inventing claims. Do not add a title, section labels,
+bullet points, lists, repeated headings, or phrases such as "Hazards", "Resort
+Conditions", or "Killington Commentary". End with a concise sources sentence
+identifying NOAA National Weather Service data.
 
 Return JSON with exactly one field: `report`. The value must be one cohesive,
 plain-text Northeast Snow Report for readers planning mountain travel. Do not
