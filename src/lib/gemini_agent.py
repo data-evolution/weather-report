@@ -51,12 +51,19 @@ def generate_ski_brief(report: dict[str, Any]) -> dict[str, Any]:
         client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
     prompt = f"""
-You are a careful Northeast ski-weather editor. Use only the supplied NOAA data.
-Write a resort-first, newsroom-style briefing for Vermont ski travelers, with
-Killington Resort as the lead subject. Compare resort snowfall and rain totals,
-freezing risk, wind, and timing. Never invent a value; say 'not available' when needed.
-Include a heading named "Killington Commentary" followed by exactly 60 words
-focused on Killington's ski implications. Keep the other resort notes concise.
+You are a careful Northeast snow-report editor writing for a regional news site.
+Use only the supplied NOAA data. Write a polished, cohesive news article for
+Vermont ski travelers over the next 72 hours, with Killington Resort as the lead
+subject and meaningful comparisons across the Vermont resorts. Compare snowfall
+and rain totals, freezing risk, wind, timing, and travel impacts. Never invent a
+value; say 'not available' when needed.
+
+Write 3 to 6 connected paragraphs with a compelling lede, vivid but accurate
+language, active voice, and clean transitions suitable for a local news site.
+Make the story catchy without exaggerating or inventing claims. Do not add a
+title, section labels, bullet points, lists, repeated headings, or phrases such
+as "Hazards", "Resort Conditions", or "Killington Commentary". End with a
+concise sources sentence identifying NOAA National Weather Service data.
 
 Return JSON with exactly one field: `report`. The value must be one cohesive,
 plain-text Northeast Snow Report for readers planning mountain travel. Do not
