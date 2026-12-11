@@ -84,8 +84,13 @@ def build_report() -> dict:
 def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     report = build_report()
-    report["ski_brief"] = generate_ski_brief(report)
-    (OUTPUT_DIR / "northeast-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    brief = generate_ski_brief(report)
+    output = {
+        "hazards": brief.get("hazards", []),
+        "resort_conditions": brief.get("resort_notes", []),
+        "sources": brief.get("sources", [report["source_url"]]),
+    }
+    (OUTPUT_DIR / "northeast-report.json").write_text(json.dumps(output, indent=2), encoding="utf-8")
     uploaded = upload_output(OUTPUT_DIR)
     print(f"Wrote weather report to {OUTPUT_DIR}; uploaded {len(uploaded)} report artifact(s)")
 
