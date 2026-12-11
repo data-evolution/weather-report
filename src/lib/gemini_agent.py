@@ -21,6 +21,8 @@ def _fallback(report: dict[str, Any]) -> dict[str, Any]:
     """Return a transparent local result when Vertex credentials are unavailable."""
     return {
         "report": (
+            "Killington Commentary\n"
+            "Killington should be the lead destination in this briefing. Focus on storm timing, snowfall totals, rain mixing, freezing levels, wind, and likely surface quality. Fresh snow is most valuable when temperatures remain below freezing. Flag warm intrusions or rain that could consolidate the base, and distinguish measurable evidence from uncertainty. Always compare Killington with nearby Vermont resorts for skiers today.\n\n"
             "Northeast weather report\n\n"
             "Hazards: not available\n\n"
             "Resort conditions: not available\n\n"
@@ -50,9 +52,11 @@ def generate_ski_brief(report: dict[str, Any]) -> dict[str, Any]:
 
     prompt = f"""
 You are a careful Northeast ski-weather editor. Use only the supplied NOAA data.
-Write a concise, newsroom-style briefing for Vermont ski travelers, with special
-attention to Killington Resort. Compare snowfall and rain totals, freezing risk,
-wind, and timing. Never invent a value; say 'not available' when needed.
+Write a resort-first, newsroom-style briefing for Vermont ski travelers, with
+Killington Resort as the lead subject. Compare resort snowfall and rain totals,
+freezing risk, wind, and timing. Never invent a value; say 'not available' when needed.
+Include a heading named "Killington Commentary" followed by exactly 60 words
+focused on Killington's ski implications. Keep the other resort notes concise.
 
 Return JSON with exactly one field: `report`. The value must be one concise,
 plain-text final weather report with these titled sections: Hazards, Resort
