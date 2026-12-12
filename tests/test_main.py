@@ -1,7 +1,11 @@
+import json
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+import main
 from main import build_report
 
 
@@ -42,6 +46,22 @@ class ReportLocationTests(unittest.TestCase):
         self.assertIsNone(latitude)
         self.assertIsNone(longitude)
         self.assertIsNotNone(error)
+
+
+class MainOutputTests(unittest.TestCase):
+    def test_json_output_keeps_legacy_report_only_shape(self):
+        with tempfile.TemporaryDirectory() as output_dir:
+            with (
+                patch.object(main, "OUTPUT_DIR", Path(output_dir)),
+                patch.object(main, "build_report", return_value={"forecast": {}, "location": {}}),
+                patch.object(main, "generate_ski_brief", return_value={"report": "Forecast summary"}),
+                patch.object(main, "upload_output", return_value=[]),
+            ):
+                main.main()
+
+            output = json.loads((Path(output_dir) / "northeast-report.json").read_text())
+
+        self.assertEqual(output, {"report": "Forecast summary"})
 
 
 if __name__ == "__main__":

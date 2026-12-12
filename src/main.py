@@ -231,11 +231,7 @@ def main() -> None:
             "forecast": None,
         }
     )
-    output = {
-        "report": brief.get("report", ""),
-        "forecast": report["forecast"],
-        "location": report["location"],
-    }
+    output = {"report": brief.get("report", "")}
     (OUTPUT_DIR / "northeast-report.json").write_text(json.dumps(output, indent=2), encoding="utf-8")
     uploaded = upload_output(OUTPUT_DIR)
     print(f"Wrote weather report to {OUTPUT_DIR}; uploaded {len(uploaded)} report artifact(s)")

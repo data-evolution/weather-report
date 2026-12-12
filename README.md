@@ -66,10 +66,12 @@ fallback briefing is written. Cloud Storage upload remains optional via
   coverage, areas with no favored polygon are represented as equal chances
   (33.3% for each tercile); otherwise the outlook is marked `no_data`.
 
-The JSON artifact includes the generated timestamp, selected location,
-forecast/model initialization timestamps where available, source metadata,
-forecast type, status, and forecast sections. A failed source is represented as
-unavailable without suppressing results from the other providers.
+The JSON artifact preserves the established one-field format: `report` contains
+the generated editorial briefing. The underlying weather report includes the
+generated timestamp, selected location, forecast/model initialization timestamps
+where available, source metadata, forecast type, status, and forecast sections.
+A failed source is represented as unavailable without suppressing results from
+the other providers.
 
 ## Forecast limitations
 
