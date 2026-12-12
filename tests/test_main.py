@@ -49,18 +49,30 @@ class ReportLocationTests(unittest.TestCase):
 
 
 class MainOutputTests(unittest.TestCase):
-    def test_json_output_keeps_legacy_report_only_shape(self):
+    def test_full_report_is_sent_to_gemini_and_json_shape_is_preserved(self):
+        report = {
+            "region": "Northeast United States",
+            "cities": [{"city": "Boston"}],
+            "forecast": {
+                "short_term": {"label": "Days 1–7"},
+                "medium_term": {"label": "Days 8–16"},
+            },
+            "coastal_waves": [],
+        }
         with tempfile.TemporaryDirectory() as output_dir:
             with (
                 patch.object(main, "OUTPUT_DIR", Path(output_dir)),
-                patch.object(main, "build_report", return_value={"forecast": {}, "location": {}}),
-                patch.object(main, "generate_ski_brief", return_value={"report": "Forecast summary"}),
+                patch.object(main, "build_report", return_value=report),
+                patch.object(
+                    main, "generate_ski_brief", return_value={"report": "Forecast summary"}
+                ) as generate_ski_brief,
                 patch.object(main, "upload_output", return_value=[]),
             ):
                 main.main()
 
             output = json.loads((Path(output_dir) / "northeast-report.json").read_text())
 
+        generate_ski_brief.assert_called_once_with(report)
         self.assertEqual(output, {"report": "Forecast summary"})
 
 

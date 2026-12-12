@@ -23,12 +23,12 @@ manager, install the platform's ecCodes runtime before installing requirements.
 ## Configuration
 
 The primary multi-horizon forecast location defaults to Boston. Set coordinates
-to report another location in the United States:
+to report another Northeast location:
 
 ```sh
-export WEATHER_LOCATION_NAME="Denver"
-export WEATHER_LATITUDE="39.7392"
-export WEATHER_LONGITUDE="-104.9903"
+export WEATHER_LOCATION_NAME="Burlington"
+export WEATHER_LATITUDE="44.4759"
+export WEATHER_LONGITUDE="-73.2121"
 ```
 
 Optional NOAA request settings:
@@ -39,10 +39,15 @@ Optional NOAA request settings:
 | `NOAA_REQUEST_TIMEOUT` | `30` | Per-request timeout in seconds |
 | `NOAA_CACHE_TTL_SECONDS` | `900` | In-process cache lifetime for JSON responses |
 
+The full Northeast report—including city, resort, coastal, 1–7 day, 8–16 day,
+and available CPC outlook data—is sent to Gemini for a regional briefing.
+Vermont resorts are covered as part of the Northeast rather than as the
+briefing's sole focus. The JSON artifact still contains only the `report` field.
+
 For generated editorial commentary, configure `GOOGLE_CLOUD_PROJECT` and
 `GOOGLE_CLOUD_LOCATION` and authenticate with Google Application Default
 Credentials, or use `GEMINI_API_KEY`. Without credentials, a transparent
-fallback briefing is written. Cloud Storage upload remains optional via
+Northeast-focused fallback is written. Cloud Storage upload remains optional via
 `REPORT_BUCKET`.
 
 ## Data sources and report structure

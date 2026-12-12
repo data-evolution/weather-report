@@ -225,12 +225,7 @@ def _unavailable_outlooks(error: str) -> list[dict]:
 def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     report = build_report()
-    brief = generate_ski_brief(
-        {
-            **report,
-            "forecast": None,
-        }
-    )
+    brief = generate_ski_brief(report)
     output = {"report": brief.get("report", "")}
     (OUTPUT_DIR / "northeast-report.json").write_text(json.dumps(output, indent=2), encoding="utf-8")
     uploaded = upload_output(OUTPUT_DIR)
