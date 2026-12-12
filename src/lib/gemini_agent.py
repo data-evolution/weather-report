@@ -58,9 +58,9 @@ focus. Emphasize meaningful regional differences, storm timing, precipitation
 and snowfall, temperatures, wind, hazards, and travel impacts. Never invent a
 value; say 'not available' when needed.
 
-Write 4 to 5 connected paragraphs with a compelling lede, vivid but accurate
-language, active voice, and clean transitions suitable for a local news site.
-Prioritize the most important Northeast conditions across the available
+Write 2 to 3 concise connected paragraphs with a compelling lede, vivid but
+accurate language, active voice, and clean transitions suitable for a local news
+site. Prioritize the most important Northeast conditions across the available
 forecast horizons; distinguish near-term weather from model and climate
 outlooks, avoid repeating details or listing every hourly value, and do not
 overstate long-range certainty. Do not add a title, section labels, bullet
