@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+from lib.cpc import cpc_outlooks
 from lib.gemini_agent import RESORTS, generate_ski_brief
 from lib.noaa import coastal_wave_heights, hourly_forecast
+from lib.noaa_models import gefs_forecast, gfs_forecast
 
 OUTPUT_DIR = Path(__file__).resolve().parents[1] / "output"
+DEFAULT_LOCATION = ("Boston", 42.3601, -71.0589)
 CITIES = {
     "Boston": (42.3601, -71.0589),
     "Worcester": (42.2626, -71.8023),
@@ -64,28 +68,174 @@ def upload_output(output_dir: Path) -> list[str]:
 
 
 def build_report() -> dict:
-    cities = [hourly_forecast(name, latitude, longitude) for name, (latitude, longitude) in CITIES.items()]
+    cities = []
+    for name, (latitude, longitude) in CITIES.items():
+        try:
+            cities.append(hourly_forecast(name, latitude, longitude))
+        except Exception as exc:
+            cities.append({"city": name, "status": "unavailable", "error": str(exc)})
     resorts = [
-        hourly_forecast(resort["name"], resort["latitude"], resort["longitude"])
+        _safe_hourly_forecast(resort["name"], resort["latitude"], resort["longitude"])
         for resort in RESORTS
     ]
+    location_name, latitude, longitude, location_error = _configured_location()
+    if location_error:
+        short_term = {
+            "city": location_name,
+            "latitude": latitude,
+            "longitude": longitude,
+            "status": "unavailable",
+            "error": location_error,
+            "periods": [],
+        }
+        medium_term = _unavailable_model("GFS", location_error)
+        ensemble = _unavailable_model("GEFS", location_error)
+        outlooks = _unavailable_outlooks(location_error)
+    else:
+        try:
+            short_term = hourly_forecast(location_name, latitude, longitude, hours=168)
+        except Exception as exc:
+            short_term = {
+                "city": location_name,
+                "latitude": latitude,
+                "longitude": longitude,
+                "status": "unavailable",
+                "error": str(exc),
+                "periods": [],
+            }
+        try:
+            medium_term = gfs_forecast(location_name, latitude, longitude)
+        except Exception as exc:
+            medium_term = _unavailable_model("GFS", str(exc))
+        try:
+            ensemble = gefs_forecast(location_name, latitude, longitude)
+        except Exception as exc:
+            ensemble = _unavailable_model("GEFS", str(exc))
+        try:
+            outlooks = cpc_outlooks(
+                latitude,
+                longitude,
+                location_supported=short_term.get("status") != "unavailable",
+            )
+        except Exception as exc:
+            outlooks = _unavailable_outlooks(str(exc))
+    medium_term_periods = [
+        period
+        for period in medium_term.get("periods", [])
+        if 168 <= period.get("lead_hours", -1) <= 384
+    ]
+    medium_term = {**medium_term, "periods": medium_term_periods}
+    try:
+        coastal_waves = coastal_wave_heights()
+    except Exception as exc:
+        coastal_waves = [{"status": "unavailable", "error": str(exc)}]
     return {
         "region": "Northeast United States",
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "source": "NOAA National Weather Service",
-        "source_url": "https://api.weather.gov",
-        "forecast_horizon_hours": 72,
+        "location": {
+            "name": location_name,
+            "latitude": latitude,
+            "longitude": longitude,
+            "status": "invalid" if location_error else "available",
+            **({"error": location_error} if location_error else {}),
+        },
+        "source": "NOAA National Weather Service, GFS, GEFS, and Climate Prediction Center",
+        "forecast": {
+            "short_term": {
+                "label": "Days 1–7",
+                "forecast_type": "deterministic",
+                "source": "NOAA National Weather Service",
+                "source_url": "https://api.weather.gov",
+                "forecast": short_term,
+            },
+            "medium_term": {
+                "label": "Days 8–16",
+                "forecast_type": "deterministic",
+                "source": "NOAA Global Forecast System (GFS)",
+                "forecast": medium_term,
+                "ensemble_uncertainty": ensemble,
+                "cpc_outlooks": outlooks[:2],
+            },
+            "extended_outlook": outlooks[2],
+            "monthly_outlook": outlooks[3],
+            "seasonal_outlook": outlooks[4],
+        },
+        "forecast_horizon_hours": 384,
         "cities": cities,
         "vermont_resorts": resorts,
-        "coastal_waves": coastal_wave_heights(),
+        "coastal_waves": coastal_waves,
     }
+
+
+def _safe_hourly_forecast(city: str, latitude: float, longitude: float) -> dict:
+    try:
+        return hourly_forecast(city, latitude, longitude)
+    except Exception as exc:
+        return {"city": city, "status": "unavailable", "error": str(exc)}
+
+
+def _configured_location() -> tuple[str, float | None, float | None, str | None]:
+    name = os.getenv("WEATHER_LOCATION_NAME", DEFAULT_LOCATION[0])
+    try:
+        latitude = float(os.getenv("WEATHER_LATITUDE", str(DEFAULT_LOCATION[1])))
+        longitude = float(os.getenv("WEATHER_LONGITUDE", str(DEFAULT_LOCATION[2])))
+    except ValueError:
+        return name, None, None, "WEATHER_LATITUDE and WEATHER_LONGITUDE must be numbers."
+    if (
+        not math.isfinite(latitude)
+        or not math.isfinite(longitude)
+        or not -90 <= latitude <= 90
+        or not -180 <= longitude <= 180
+    ):
+        return name, None, None, "Configured coordinates are outside valid geographic ranges."
+    return name, latitude, longitude, None
+
+
+def _unavailable_model(model: str, error: str) -> dict:
+    source_url = "https://nomads.ncep.noaa.gov/"
+    return {
+        "forecast_type": "deterministic" if model == "GFS" else "ensemble",
+        "source": f"NOAA {model}",
+        "source_url": source_url,
+        "model_initialization_time": None,
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "last_update": None,
+        "confidence": None,
+        "status": "unavailable",
+        "error": error,
+        "periods": [],
+    }
+
+
+def _unavailable_outlooks(error: str) -> list[dict]:
+    from lib.cpc import CPC_PRODUCTS
+
+    return [
+        {
+            "period": product_id,
+            "label": product["label"],
+            "status": "unavailable",
+            "error": error,
+            "outlooks": [],
+        }
+        for product_id, product in CPC_PRODUCTS.items()
+    ]
 
 
 def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     report = build_report()
-    brief = generate_ski_brief(report)
-    output = {"report": brief.get("report", "")}
+    brief = generate_ski_brief(
+        {
+            **report,
+            "forecast": None,
+        }
+    )
+    output = {
+        "report": brief.get("report", ""),
+        "forecast": report["forecast"],
+        "location": report["location"],
+    }
     (OUTPUT_DIR / "northeast-report.json").write_text(json.dumps(output, indent=2), encoding="utf-8")
     uploaded = upload_output(OUTPUT_DIR)
     print(f"Wrote weather report to {OUTPUT_DIR}; uploaded {len(uploaded)} report artifact(s)")
