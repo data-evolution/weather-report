@@ -12,13 +12,6 @@ from datetime import datetime, timedelta, timezone
 import requests
 
 API_ROOT = "https://api.weather.gov"
-NDBC_STATIONS = {
-    "Boston": (42.346, -70.651, "44013"),
-    "Cape Cod": (41.773, -69.566, "44008"),
-    "Long Island": (40.251, -73.164, "44025"),
-    "New Jersey": (39.584, -73.650, "44065"),
-    "Delaware Bay": (38.461, -74.703, "44009"),
-}
 USER_AGENT = os.getenv(
     "NOAA_USER_AGENT",
     "Data Evolution northeast weather report (https://dataevolution.com)",
@@ -217,35 +210,3 @@ def hourly_forecast(city: str, latitude: float, longitude: float, hours: int = 7
         "rain_total_in": _grid_total(qpf, 0.0393701, forecast_start, hours),
         "snowfall_total_in": _grid_total(snowfall, 39.3701, forecast_start, hours),
     }
-
-
-def coastal_wave_heights() -> list[dict]:
-    """Read the latest significant wave height from selected NOAA buoys."""
-    observations = []
-    for name, (latitude, longitude, station) in NDBC_STATIONS.items():
-        url = f"https://www.ndbc.noaa.gov/data/realtime2/{station}.txt"
-        response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=30)
-        if response.status_code != 200:
-            continue
-        lines = [line for line in response.text.splitlines() if line and not line.startswith("#")]
-        if not lines:
-            continue
-        headers = response.text.splitlines()[0].split()
-        try:
-            wave_index = headers.index("WVHT")
-        except ValueError:
-            continue
-        for line in lines:
-            fields = line.split()
-            if len(fields) <= wave_index or fields[wave_index] in {"MM", "99.0"}:
-                continue
-            observations.append({
-                "name": name,
-                "station": station,
-                "latitude": latitude,
-                "longitude": longitude,
-                "wave_height_m": float(fields[wave_index]),
-                "wave_height_ft": round(float(fields[wave_index]) * 3.28084, 1),
-            })
-            break
-    return observations

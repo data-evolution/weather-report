@@ -7,8 +7,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from lib.cpc import cpc_outlooks
+from lib.events import killington_events
 from lib.gemini_agent import RESORTS, generate_ski_brief
-from lib.noaa import coastal_wave_heights, hourly_forecast
+from lib.noaa import hourly_forecast
 from lib.noaa_models import gefs_forecast, gfs_forecast
 
 OUTPUT_DIR = Path(__file__).resolve().parents[1] / "output"
@@ -125,10 +126,7 @@ def build_report() -> dict:
         if 168 <= period.get("lead_hours", -1) <= 384
     ]
     medium_term = {**medium_term, "periods": medium_term_periods}
-    try:
-        coastal_waves = coastal_wave_heights()
-    except Exception as exc:
-        coastal_waves = [{"status": "unavailable", "error": str(exc)}]
+    events = killington_events()
     return {
         "region": "Northeast United States",
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -139,6 +137,7 @@ def build_report() -> dict:
             "status": "invalid" if location_error else "available",
             **({"error": location_error} if location_error else {}),
         },
+        "events": events,
         "source": "NOAA National Weather Service, GFS, GEFS, and Climate Prediction Center",
         "forecast": {
             "short_term": {
@@ -163,7 +162,6 @@ def build_report() -> dict:
         "forecast_horizon_hours": 384,
         "cities": cities,
         "vermont_resorts": resorts,
-        "coastal_waves": coastal_waves,
     }
 
 
@@ -226,10 +224,59 @@ def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     report = build_report()
     brief = generate_ski_brief(report)
-    output = {"report": brief.get("report", "")}
-    (OUTPUT_DIR / "northeast-report.json").write_text(json.dumps(output, indent=2), encoding="utf-8")
+    article_markdown = _remove_event_feed_url(_naturalize_horizon_labels(_remove_forecast_headings(
+        brief.get("markdown", brief.get("report", ""))
+    )))
+    output = {
+        "title": brief.get("title", "Northeast Snow Report"),
+        "report": article_markdown,
+    }
+    (OUTPUT_DIR / "northeast-report.json").write_text(
+        json.dumps(report, indent=2), encoding="utf-8"
+    )
+    (OUTPUT_DIR / "northeast-article.json").write_text(
+        json.dumps(output, indent=2), encoding="utf-8"
+    )
     uploaded = upload_output(OUTPUT_DIR)
     print(f"Wrote weather report to {OUTPUT_DIR}; uploaded {len(uploaded)} report artifact(s)")
+
+
+def _remove_forecast_headings(markdown: str) -> str:
+    """Remove forecast-window headings while preserving the article prose."""
+    patterns = (
+        "next 3 days",
+        "days 4-7",
+        "days 4–7",
+        "days 8-14",
+        "days 8–14",
+        "weeks 3-4",
+        "weeks 3–4",
+    )
+    lines = []
+    for line in markdown.splitlines():
+        heading = line.lstrip("# ").strip().lower()
+        if line.lstrip().startswith("#") and heading in {"sources", "source"}:
+            break
+        if line.lstrip().startswith("#") and any(heading.startswith(pattern) for pattern in patterns):
+            continue
+        lines.append(line)
+    return "\n".join(lines).strip()
+
+
+def _naturalize_horizon_labels(markdown: str) -> str:
+    replacements = {
+        "Days 8 through 14": "next week",
+        "Days 8–14": "next week",
+        "Days 8-14": "next week",
+    }
+    for source, replacement in replacements.items():
+        markdown = markdown.replace(source, replacement)
+    return markdown
+
+
+def _remove_event_feed_url(markdown: str) -> str:
+    feed_url = "https://killington.com/event-calendar-data.json"
+    return markdown.replace(f"({feed_url})", "").replace(feed_url, "")
 
 
 if __name__ == "__main__":

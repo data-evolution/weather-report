@@ -14,7 +14,7 @@ class ReportLocationTests(unittest.TestCase):
         with (
             patch.dict(os.environ, {"WEATHER_LATITUDE": "not-a-number"}, clear=False),
             patch("main.hourly_forecast", return_value={"periods": []}),
-            patch("main.coastal_wave_heights", return_value=[]),
+            patch("main.killington_events", return_value={"status": "unavailable", "events": []}),
             patch("main.gfs_forecast") as gfs,
             patch("main.gefs_forecast") as gefs,
             patch("main.cpc_outlooks") as cpc,
@@ -57,23 +57,26 @@ class MainOutputTests(unittest.TestCase):
                 "short_term": {"label": "Days 1–7"},
                 "medium_term": {"label": "Days 8–16"},
             },
-            "coastal_waves": [],
         }
         with tempfile.TemporaryDirectory() as output_dir:
             with (
                 patch.object(main, "OUTPUT_DIR", Path(output_dir)),
                 patch.object(main, "build_report", return_value=report),
                 patch.object(
-                    main, "generate_ski_brief", return_value={"report": "Forecast summary"}
+                    main, "generate_ski_brief", return_value={"title": "Cold Mountain Weekend", "report": "Forecast summary"}
                 ) as generate_ski_brief,
                 patch.object(main, "upload_output", return_value=[]),
+                patch.object(main, "killington_events", return_value={"status": "available", "events": []}),
             ):
                 main.main()
 
-            output = json.loads((Path(output_dir) / "northeast-report.json").read_text())
+            raw = json.loads((Path(output_dir) / "northeast-report.json").read_text())
+            output = json.loads((Path(output_dir) / "northeast-article.json").read_text())
 
         generate_ski_brief.assert_called_once_with(report)
-        self.assertEqual(output, {"report": "Forecast summary"})
+        self.assertEqual(raw, report)
+        self.assertEqual(output["title"], "Cold Mountain Weekend")
+        self.assertEqual(output["report"], "Forecast summary")
 
 
 if __name__ == "__main__":

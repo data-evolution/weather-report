@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import math
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import urlencode
@@ -35,6 +36,7 @@ SHORT_NAMES = {
 GFS_FILTER = f"{NOMADS_ROOT}/filter_gfs_0p25.pl"
 GEFS_FILTER = f"{NOMADS_ROOT}/filter_gefs_atmos_0p50a.pl"
 MAX_MODEL_WORKERS = 4
+_ECCODES_LOCK = threading.Lock()
 
 
 def _validate_location(latitude: float, longitude: float) -> None:
@@ -147,6 +149,12 @@ def _nearest_grib_values(payload: bytes, latitude: float, longitude: float) -> d
     return values
 
 
+def _decode_grib_values(payload: bytes, latitude: float, longitude: float) -> dict[str, float]:
+    """Serialize ecCodes access; the Windows build is not thread-safe."""
+    with _ECCODES_LOCK:
+        return _nearest_grib_values(payload, latitude, longitude)
+
+
 def _empty_result(
     name: str, latitude: float, longitude: float, source: str, source_url: str, error: str
 ) -> dict[str, Any]:
@@ -188,7 +196,7 @@ def gfs_forecast(
         url = _subset_url(
             GFS_FILTER, filename, directory, latitude, longitude, margin=0.5
         )
-        fields = _nearest_grib_values(_request_grib(url), latitude, longitude)
+        fields = _decode_grib_values(_request_grib(url), latitude, longitude)
         if not fields:
             raise ValueError("GRIB subset contained no requested weather fields")
         return {
@@ -287,7 +295,7 @@ def gefs_forecast(
                 url = _subset_url(
                     GEFS_FILTER, filename, directory, latitude, longitude, margin=1.0
                 )
-                fields = _nearest_grib_values(_request_grib(url), latitude, longitude)
+                fields = _decode_grib_values(_request_grib(url), latitude, longitude)
                 if not fields:
                     raise ValueError("GRIB subset contained no requested weather fields")
                 return fields

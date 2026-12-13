@@ -5,7 +5,7 @@ Global Forecast System (GFS) output, Global Ensemble Forecast System (GEFS)
 uncertainty summaries, and Climate Prediction Center (CPC) outlook products. NWS,
 GFS, and GEFS output is labeled deterministic or ensemble; CPC is labeled as a
 probabilistic climate outlook. The existing Northeast city, Vermont resort, and
-coastal buoy summaries remain available.
+resort and event summaries remain available.
 
 ## Installation
 
@@ -39,7 +39,7 @@ Optional NOAA request settings:
 | `NOAA_REQUEST_TIMEOUT` | `30` | Per-request timeout in seconds |
 | `NOAA_CACHE_TTL_SECONDS` | `900` | In-process cache lifetime for JSON responses |
 
-The full Northeast report—including city, resort, coastal, 1–7 day, 8–16 day,
+The full Northeast report—including city, resort, event, 1–7 day, 8–16 day,
 and available CPC outlook data—is sent to Gemini for a regional briefing.
 Vermont resorts are covered as part of the Northeast rather than as the
 briefing's sole focus. The JSON artifact still contains only the `report` field.
@@ -71,12 +71,16 @@ Northeast-focused fallback is written. Cloud Storage upload remains optional via
   coverage, areas with no favored polygon are represented as equal chances
   (33.3% for each tercile); otherwise the outlook is marked `no_data`.
 
-The JSON artifact preserves the established one-field format: `report` contains
-the generated editorial briefing. The underlying weather report includes the
-generated timestamp, selected location, forecast/model initialization timestamps
-where available, source metadata, forecast type, status, and forecast sections.
-A failed source is represented as unavailable without suppressing results from
-the other providers.
+**Events:** Killington's event-calendar JSON feed is normalized into an optional
+`events` section. Feed failures are marked unavailable without suppressing the
+weather report.
+
+Two JSON artifacts are written: `northeast-report.json` contains the complete raw
+collected data, while `northeast-article.json` contains the single LLM-generated
+article with `title` and `report` fields. The LLM receives the complete dataset
+and is instructed to put Events first, followed by the four forecast horizons. A
+failed source is represented as unavailable without suppressing results from the
+other providers.
 
 ## Forecast limitations
 
