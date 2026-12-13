@@ -74,7 +74,8 @@ important to public safety.
 Use plain, familiar language for a general audience. Prefer short, direct words
 over jargon or corporate phrasing—for example, write "planning" instead of
 "strategic planning." Define technical weather terms briefly when they are
-necessary.
+necessary. Avoid em dashes and double hyphens in the body; use commas or
+straightforward wording instead. The dateline may use the standard dash.
 
 If the supplied Killington events section has available events, make them part of
 the story and place each event in the forecast section matching its supplied
