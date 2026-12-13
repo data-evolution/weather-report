@@ -229,6 +229,7 @@ def main() -> None:
     )))
     output = {
         "title": brief.get("title", "Northeast Snow Report"),
+        "date": report.get("generated_at"),
         "report": article_markdown,
     }
     (OUTPUT_DIR / "northeast-report.json").write_text(

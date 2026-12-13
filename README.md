@@ -77,7 +77,8 @@ weather report.
 
 Two JSON artifacts are written: `northeast-report.json` contains the complete raw
 collected data, while `northeast-article.json` contains the single LLM-generated
-article with `title` and `report` fields. The LLM receives the complete dataset
+article with `title`, `date`, and `report` fields. The website displays the
+pipeline-provided date. The LLM receives the complete dataset
 and is instructed to put Events first, followed by the four forecast horizons. A
 failed source is represented as unavailable without suppressing results from the
 other providers.
