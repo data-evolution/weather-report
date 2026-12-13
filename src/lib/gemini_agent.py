@@ -88,8 +88,12 @@ URLs.
 If it is unavailable or empty, say that Killington event information is not
 available rather than inventing events.
 
-Write a concise, readable Markdown report suitable for direct rendering on a
-webpage. Use the generated title as the only article headline. Write the
+Write a 650-to-750-word, readable Markdown report suitable for direct rendering
+on a webpage, using exactly five paragraphs. Use the generated title as the
+only article headline. Prioritize regional impacts and omit exhaustive
+city-by-city figures; include only the most meaningful representative values.
+Use one paragraph for the lede and one paragraph for each of the four forecast
+horizons. Write the
 forecast as connected paragraphs without headings such as "Next 3 Days" or
 "Days 4–7." Put each event in the matching forecast paragraph, with immediate
 events surfaced near the top when useful. Do not use separate event subheadings,
