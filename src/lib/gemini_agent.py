@@ -72,7 +72,7 @@ member-request, API, stack-trace, or processing errors unless they are directly
 important to public safety.
 
 Use plain, familiar language for a general audience. Prefer short, direct words
-over jargon or corporate phrasing—for example, write "planning" instead of
+over jargon or corporate phrasing. For example, write "planning" instead of
 "strategic planning." Define technical weather terms briefly when they are
 necessary.
 
@@ -108,8 +108,8 @@ as "NOAA data show" when appropriate. Write like a reporter, not a data dump or
 promotional resort advertisement. Do not overstate long-range certainty. Do not
 include a Sources section in the article.
 
-Begin the article with the dateline `PRINCETON, N.J. —` and then continue with
-the news lede. Do not include a byline or publication date in the article body.
+Begin the article with the standard `PRINCETON, N.J.` dateline, then continue
+with the news lede. Do not include a byline or publication date in the article body.
 
 Fold matching Killington events into the appropriate paragraph. Do not create
 forecast-window or event subheadings.
