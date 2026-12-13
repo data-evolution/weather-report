@@ -20,13 +20,18 @@ RESORTS = [
 def _fallback(report: dict[str, Any]) -> dict[str, Any]:
     """Return a transparent local result when Vertex credentials are unavailable."""
     return {
+        "title": "Northeast Snow Report",
+        "markdown": (
+            "A Northeast weather briefing was not generated because Gemini credentials "
+            "are not configured. The collected report includes regional city and resort "
+            "conditions and short- and longer-range forecasts.\n\n"
+            f"Sources: {report.get('source', 'NOAA National Weather Service')}"
+        ),
         "report": (
-            "Killington Commentary\n"
-            "Killington should be the lead destination in this briefing. Focus on storm timing, snowfall totals, rain mixing, freezing levels, wind, and likely surface quality. Fresh snow is most valuable when temperatures remain below freezing. Flag warm intrusions or rain that could consolidate the base, and distinguish measurable evidence from uncertainty. Always compare Killington with nearby Vermont resorts for skiers today.\n\n"
-            "Northeast weather report\n\n"
-            "Hazards: not available\n\n"
-            "Resort conditions: not available\n\n"
-            f"Sources: {report.get('source_url', 'https://api.weather.gov')}"
+            "A Northeast weather briefing was not generated because Gemini credentials "
+            "are not configured. The collected report includes regional city and resort "
+            "conditions and short- and longer-range forecasts.\n\n"
+            f"Sources: {report.get('source', 'NOAA National Weather Service')}"
         )
     }
 
@@ -51,29 +56,71 @@ def generate_ski_brief(report: dict[str, Any]) -> dict[str, Any]:
         client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
     prompt = f"""
-You are a careful Northeast snow-report editor writing for a regional news site.
-Use only the supplied NOAA data. Write a polished, cohesive news article for
-Vermont ski travelers over the next 72 hours, with Killington Resort as the lead
-subject and meaningful comparisons across the Vermont resorts. Compare snowfall
-and rain totals, freezing risk, wind, timing, and travel impacts. Never invent a
+You are a careful Northeast weather reporter writing a publishable regional news
+article. Use
+only the supplied weather and event data and keep the entire article focused on the Northeast
+United States. Cover the regional outlook, using the city and resort reports,
+the days 1–7 forecast, days 8–16 model forecasts, and any available CPC outlooks.
+Discuss Vermont ski resorts as one part of the regional picture, not as the sole
+focus. Emphasize meaningful regional differences, storm timing, precipitation
+and snowfall, temperatures, wind, hazards, and travel impacts. Never invent a
 value; say 'not available' when needed.
 
-Write 4 to 5 connected paragraphs and aim for approximately 500 words, with a
-compelling lede, vivid but accurate language, active voice, and clean transitions
-suitable for a local news site. Prioritize the most important resort conditions,
-travel impacts, temperatures, winds, precipitation timing, and reliable totals;
-avoid repeating details or listing every hourly value. Make the story catchy
-without exaggerating or inventing claims. Do not add a title, section labels,
-bullet points, lists, repeated headings, or phrases such as "Hazards", "Resort
-Conditions", or "Killington Commentary". End with a concise sources sentence
-identifying NOAA National Weather Service data.
+When a source is unavailable, use clear reader-facing language such as "GFS and
+GEFS guidance for Days 8–16 is not available." Do not mention internal decoding,
+member-request, API, stack-trace, or processing errors unless they are directly
+important to public safety.
 
-Return JSON with exactly one field: `report`. The value must be one cohesive,
-plain-text Northeast Snow Report for readers planning mountain travel. Do not
-split it into titled sections such as Hazards or Resort Conditions. Integrate
-the important weather risks, snow and rain totals, temperatures, wind, timing,
-resort-by-resort conditions, and NOAA sources into a concise narrative. Do not
-return arrays, objects, metadata, or any other fields.
+Use plain, familiar language for a general audience. Prefer short, direct words
+over jargon or corporate phrasing—for example, write "planning" instead of
+"strategic planning." Define technical weather terms briefly when they are
+necessary.
+
+If the supplied Killington events section has available events, make them part of
+the story and place each event in the forecast section matching its supplied
+`forecast_window`: `next_3_days`, `days_4_7`, `days_8_14`, or `weeks_3_4`.
+Do not put every event into one separate list. Mention immediate events near the
+top when useful, but avoid duplicating them. Include event dates, venues, and
+categories when supplied. Include each event's supplied URL as a Markdown link,
+preserving the URL exactly. Do not invent or alter event links.
+Do not link or display the event-feed URL itself; use only the individual event
+URLs.
+If it is unavailable or empty, say that Killington event information is not
+available rather than inventing events.
+
+Write a concise, readable Markdown report suitable for direct rendering on a
+webpage. Use the generated title as the only article headline. Write the
+forecast as connected paragraphs without headings such as "Next 3 Days" or
+"Days 4–7." Put each event in the matching forecast paragraph, with immediate
+events surfaced near the top when useful. Do not use separate event subheadings,
+bullet lists, or tables in the forecast sections. Cover
+Keep the opening news lede as its own paragraph, then begin the detailed
+three-day forecast in a new paragraph.
+the four horizons: Next 3 Days, Days 4–7, Days 8–14, and Weeks 3–4, but write
+them as connected prose without forecast-section headings. Distinguish
+Use natural reader language for the longer range: say "next week" or "the
+following week" instead of repeatedly writing "Days 8 through 14."
+near-term weather from model and climate outlooks, avoid repeating hourly
+values. Lead with the most newsworthy development, explain what is happening,
+where it matters, when it will matter, and how it affects travel, residents,
+skiers, or families. Use active voice, concrete transitions, and attribution such
+as "NOAA data show" when appropriate. Write like a reporter, not a data dump or
+promotional resort advertisement. Do not overstate long-range certainty. Do not
+include a Sources section in the article.
+
+Begin the article with the dateline `PRINCETON, N.J. —` and then continue with
+the news lede. Do not include a byline or publication date in the article body.
+
+Fold matching Killington events into the appropriate paragraph. Do not create
+forecast-window or event subheadings.
+
+Return JSON with exactly two fields: `title` and `markdown`. The `title` should
+a concise, accurate headline for the supplied conditions, ideally ех 8 to 14 words,
+Keep the title to 4–8 words despite any other length guidance above. It must
+not include a date, clickbait, or unsupported claims. The `markdown` value must
+contain only the renderable Markdown report and must not repeat the title as a
+heading. Do not return arrays, objects,
+metadata, or any other fields.
 
 Resorts: {json.dumps(RESORTS)}
 NOAA report: {json.dumps(report, separators=(',', ':'))}
@@ -86,9 +133,10 @@ NOAA report: {json.dumps(report, separators=(',', ':'))}
             response_schema={
                 "type": "OBJECT",
                 "properties": {
-                    "report": {"type": "STRING"},
+                    "title": {"type": "STRING"},
+                    "markdown": {"type": "STRING"},
                 },
-                "required": ["report"],
+                "required": ["title", "markdown"],
             },
         ),
     )

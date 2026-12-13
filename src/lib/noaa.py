@@ -2,118 +2,211 @@
 
 from __future__ import annotations
 
+import copy
 import os
-from datetime import datetime
+import re
+import threading
+import time
+from datetime import datetime, timedelta, timezone
 
 import requests
 
 API_ROOT = "https://api.weather.gov"
-NDBC_STATIONS = {
-    "Boston": (42.346, -70.651, "44013"),
-    "Cape Cod": (41.773, -69.566, "44008"),
-    "Long Island": (40.251, -73.164, "44025"),
-    "New Jersey": (39.584, -73.650, "44065"),
-    "Delaware Bay": (38.461, -74.703, "44009"),
-}
 USER_AGENT = os.getenv(
     "NOAA_USER_AGENT",
     "Data Evolution northeast weather report (https://dataevolution.com)",
 )
+REQUEST_TIMEOUT = float(os.getenv("NOAA_REQUEST_TIMEOUT", "30"))
+CACHE_TTL_SECONDS = int(os.getenv("NOAA_CACHE_TTL_SECONDS", "900"))
+_CACHE: dict[str, tuple[float, dict]] = {}
+_CACHE_LOCK = threading.Lock()
+DURATION_PATTERN = re.compile(
+    r"^P(?:(?P<days>\d+(?:\.\d+)?)D)?"
+    r"(?:T(?:(?P<hours>\d+(?:\.\d+)?)H)?"
+    r"(?:(?P<minutes>\d+(?:\.\d+)?)M)?"
+    r"(?:(?P<seconds>\d+(?:\.\d+)?)S)?)?$"
+)
+
+
+def _request(url: str, *, accept: str = "application/geo+json") -> requests.Response:
+    """Request a NOAA resource with bounded retries for transient failures."""
+    for attempt in range(3):
+        try:
+            response = requests.get(
+                url,
+                headers={"Accept": accept, "User-Agent": USER_AGENT},
+                timeout=REQUEST_TIMEOUT,
+            )
+            if response.status_code not in {429, 500, 502, 503, 504}:
+                response.raise_for_status()
+                return response
+            response.raise_for_status()
+        except requests.RequestException:
+            if attempt == 2:
+                raise
+            time.sleep(min(2**attempt, 4))
+    raise RuntimeError(f"Unable to retrieve NOAA resource: {url}")
 
 
 def _get(url: str) -> dict:
-    response = requests.get(
-        url,
-        headers={"Accept": "application/geo+json", "User-Agent": USER_AGENT},
-        timeout=30,
-    )
-    response.raise_for_status()
-    return response.json()
+    """Fetch and briefly cache NOAA JSON; returned data is isolated from callers."""
+    now = time.monotonic()
+    with _CACHE_LOCK:
+        cached = _CACHE.get(url)
+        if cached and now - cached[0] < CACHE_TTL_SECONDS:
+            return copy.deepcopy(cached[1])
+
+    data = _request(url).json()
+    with _CACHE_LOCK:
+        _CACHE[url] = (time.monotonic(), data)
+    return copy.deepcopy(data)
+
+
+def _freshness_status(updated_at: str | None) -> str:
+    if not updated_at:
+        return "freshness_unknown"
+    try:
+        updated = datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
+    except ValueError:
+        return "freshness_unknown"
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=timezone.utc)
+    age = datetime.now(timezone.utc) - updated
+    return "stale" if age.total_seconds() > 24 * 60 * 60 else "available"
+
+
+def _grid_total(
+    values: list[dict], conversion: float, start_time: str, hours: int
+) -> float | None:
+    start = datetime.fromisoformat(start_time.replace("Z", "+00:00"))
+    end = start + timedelta(hours=hours)
+    total = 0.0
+    found = False
+    for item in values:
+        value = item.get("value")
+        valid_time = item.get("validTime", "")
+        try:
+            interval_start, duration_value = valid_time.split("/", 1)
+            interval_start = datetime.fromisoformat(interval_start.replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            continue
+        duration_match = DURATION_PATTERN.fullmatch(duration_value)
+        if not duration_match:
+            continue
+        duration = timedelta(
+            days=float(duration_match.group("days") or 0),
+            hours=float(duration_match.group("hours") or 0),
+            minutes=float(duration_match.group("minutes") or 0),
+            seconds=float(duration_match.group("seconds") or 0),
+        )
+        interval_end = interval_start + duration
+        if value is None or interval_start < start or interval_end > end:
+            continue
+        total += float(value) * conversion
+        found = True
+    return round(total, 2) if found else None
 
 
 def hourly_forecast(city: str, latitude: float, longitude: float, hours: int = 72) -> dict:
     """Resolve a location through NWS and return its first forecast hours."""
+    if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+        raise ValueError("Latitude and longitude are outside valid geographic ranges")
     points = _get(f"{API_ROOT}/points/{latitude},{longitude}")
     properties = points["properties"]
     forecast = _get(properties["forecastHourly"])
     grid = _get(properties["forecastGridData"])
-    pressure_values = grid["properties"].get("pressure", {}).get("values", [])
-    pressure_pa = pressure_values[0]["value"] if pressure_values else None
-    pressure_hpa = pressure_pa * 33.8639 if pressure_pa is not None else None
+    pressure_values = (grid["properties"].get("pressure") or {}).get("values") or []
+    pressure_pa = pressure_values[0].get("value") if pressure_values else None
+    pressure_hpa = pressure_pa / 100 if pressure_pa is not None else None
     if pressure_hpa is None:
-        stations = _get(properties["observationStations"])["observationStations"]
+        stations = _get(properties["observationStations"]).get("observationStations") or []
         if stations:
             observation = _get(f"{stations[0]}/observations/latest")["properties"]
-            observed_pressure = observation.get("barometricPressure", {}).get("value")
+            observed_pressure = (observation.get("barometricPressure") or {}).get("value")
             pressure_hpa = observed_pressure / 100 if observed_pressure is not None else None
 
     periods = []
     for period in forecast["properties"]["periods"][:hours]:
+        temperature = period.get("temperature")
+        temperature_unit = period.get("temperatureUnit")
+        if temperature is None:
+            temperature_c = temperature_f = None
+        elif temperature_unit == "F":
+            temperature_c = (temperature - 32) * 5 / 9
+            temperature_f = temperature
+        elif temperature_unit == "C":
+            temperature_c = temperature
+            temperature_f = temperature * 9 / 5 + 32
+        else:
+            temperature_c = temperature_f = None
+        wind_speed = period.get("windSpeed")
+        wind_speed_pattern = r"(\d+(?:\.\d+)?)\s*(mph|km/h|kph|knots?)"
+        wind_range_match = re.search(
+            rf"(\d+(?:\.\d+)?)\s*(?:to|-)\s*{wind_speed_pattern}", wind_speed or "", re.I
+        )
+        wind_match = re.search(wind_speed_pattern, wind_speed or "", re.I)
+
+        def speed_to_m_s(speed: float, unit: str) -> float:
+            unit = unit.lower()
+            return speed * (
+                0.44704 if unit == "mph" else 0.514444 if unit.startswith("knot") else 1 / 3.6
+            )
+
+        wind_speed_m_s = None
+        wind_speed_range_m_s = None
+        if wind_range_match:
+            unit = wind_range_match.group(3)
+            wind_speed_range_m_s = {
+                "minimum": round(speed_to_m_s(float(wind_range_match.group(1)), unit), 2),
+                "maximum": round(speed_to_m_s(float(wind_range_match.group(2)), unit), 2),
+            }
+        elif wind_match:
+            wind_speed_m_s = speed_to_m_s(float(wind_match.group(1)), wind_match.group(2))
+        cardinal_directions = {
+            "N": 0, "NNE": 22.5, "NE": 45, "ENE": 67.5,
+            "E": 90, "ESE": 112.5, "SE": 135, "SSE": 157.5,
+            "S": 180, "SSW": 202.5, "SW": 225, "WSW": 247.5,
+            "W": 270, "WNW": 292.5, "NW": 315, "NNW": 337.5,
+        }
+        wind_direction = period.get("windDirection")
         periods.append(
             {
                 "time": period["startTime"],
-                "temperature_f": period["temperature"],
-                "temperature_unit": period["temperatureUnit"],
-                "precipitation_probability": period.get("probabilityOfPrecipitation", {}).get("value"),
+                "temperature_c": round(temperature_c, 1) if temperature_c is not None else None,
+                "temperature_f": round(temperature_f, 1) if temperature_f is not None else None,
+                "temperature_unit": temperature_unit,
+                "precipitation_probability": (
+                    period.get("probabilityOfPrecipitation") or {}
+                ).get("value"),
+                "wind_speed": wind_speed,
+                "wind_speed_m_s": round(wind_speed_m_s, 2) if wind_speed_m_s is not None else None,
+                "wind_speed_range_m_s": wind_speed_range_m_s,
                 "short_forecast": period["shortForecast"],
-                "wind_speed": period["windSpeed"],
-                "wind_direction": period["windDirection"],
+                "wind_direction": wind_direction,
+                "wind_direction_degrees": cardinal_directions.get(wind_direction),
             }
         )
 
-    def grid_total(name: str, conversion: float) -> float | None:
-        values = grid["properties"].get(name, {}).get("values", [])
-        total = 0.0
-        found = False
-        for item in values[:hours]:
-            value = item.get("value")
-            if value is None:
-                continue
-            found = True
-            total += float(value) * conversion
-        return round(total, 2) if found else None
-
+    last_update = forecast["properties"].get("updateTime")
+    forecast_start = forecast["properties"]["periods"][0]["startTime"]
+    qpf = (grid["properties"].get("quantitativePrecipitation") or {}).get("values") or []
+    snowfall = (grid["properties"].get("snowfallAmount") or {}).get("values") or []
     return {
         "city": city,
         "latitude": latitude,
         "longitude": longitude,
         "forecast_office": properties.get("cwa"),
         "barometric_pressure_hpa": round(pressure_hpa, 1) if pressure_hpa is not None else None,
-        "retrieved_at": datetime.now().astimezone().isoformat(),
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "last_update": last_update,
+        "status": _freshness_status(last_update),
+        "model_initialization_time": None,
+        "forecast_type": "deterministic",
+        "source": "NOAA National Weather Service",
+        "source_url": API_ROOT,
+        "confidence": None,
         "periods": periods,
         # NWS grid QPF is kg/m² (equivalent to mm); snowfall is metres.
-        "rain_total_in": grid_total("quantitativePrecipitation", 0.0393701),
-        "snowfall_total_in": grid_total("snowfallAmount", 39.3701),
+        "rain_total_in": _grid_total(qpf, 0.0393701, forecast_start, hours),
+        "snowfall_total_in": _grid_total(snowfall, 39.3701, forecast_start, hours),
     }
-
-
-def coastal_wave_heights() -> list[dict]:
-    """Read the latest significant wave height from selected NOAA buoys."""
-    observations = []
-    for name, (latitude, longitude, station) in NDBC_STATIONS.items():
-        url = f"https://www.ndbc.noaa.gov/data/realtime2/{station}.txt"
-        response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=30)
-        if response.status_code != 200:
-            continue
-        lines = [line for line in response.text.splitlines() if line and not line.startswith("#")]
-        if not lines:
-            continue
-        headers = response.text.splitlines()[0].split()
-        try:
-            wave_index = headers.index("WVHT")
-        except ValueError:
-            continue
-        for line in lines:
-            fields = line.split()
-            if len(fields) <= wave_index or fields[wave_index] in {"MM", "99.0"}:
-                continue
-            observations.append({
-                "name": name,
-                "station": station,
-                "latitude": latitude,
-                "longitude": longitude,
-                "wave_height_m": float(fields[wave_index]),
-                "wave_height_ft": round(float(fields[wave_index]) * 3.28084, 1),
-            })
-            break
-    return observations
