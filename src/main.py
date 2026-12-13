@@ -224,9 +224,9 @@ def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     report = build_report()
     brief = generate_ski_brief(report)
-    article_markdown = _remove_body_dashes(_remove_event_feed_url(_naturalize_horizon_labels(_remove_forecast_headings(
+    article_markdown = _remove_event_feed_url(_naturalize_horizon_labels(_remove_forecast_headings(
         brief.get("markdown", brief.get("report", ""))
-    ))))
+    )))
     output = {
         "title": brief.get("title", "Northeast Snow Report"),
         "date": report.get("generated_at"),
@@ -278,20 +278,6 @@ def _naturalize_horizon_labels(markdown: str) -> str:
 def _remove_event_feed_url(markdown: str) -> str:
     feed_url = "https://killington.com/event-calendar-data.json"
     return markdown.replace(f"({feed_url})", "").replace(feed_url, "")
-
-
-def _remove_body_dashes(markdown: str) -> str:
-    lines = markdown.splitlines()
-    first_content = next((i for i, value in enumerate(lines) if value.strip()), None)
-    for index, line in enumerate(lines):
-        if index == first_content:
-            continue
-        lines[index] = (
-            line.replace(" -- ", ", ")
-            .replace(" — ", ", ")
-            .replace(" – ", " to ")
-        )
-    return "\n".join(lines)
 
 
 if __name__ == "__main__":
