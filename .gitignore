@@ -2,4 +2,8 @@
 __pycache__
 .DS_store
 venv/
+.venv/
+.env
+.env.*
 *.jpg
+output/*.json
