@@ -94,17 +94,19 @@ If it is unavailable or empty, say that Killington event information is not
 available rather than inventing events.
 
 Write a 400-to-500-word, readable Markdown report suitable for direct rendering
-on a webpage, using exactly five paragraphs. Use the generated title as the
+on a webpage, using exactly three paragraphs: a lede, a paragraph covering the
+next seven days, and a paragraph covering next week through weeks three and
+four. Use the generated title as the
 only article headline. Prioritize regional impacts and omit exhaustive
 city-by-city figures; include only the most meaningful representative values.
-Use one paragraph for the lede and one paragraph for each of the four forecast
-horizons. Write the
+Group the next three days and days 4-7 in the second paragraph, and group days
+8-14 and weeks 3-4 in the third paragraph. Write the
 forecast as connected paragraphs without headings such as "Next 3 Days" or
 "Days 4–7." Put each event in the matching forecast paragraph, with immediate
 events surfaced near the top when useful. Do not use separate event subheadings,
 bullet lists, or tables in the forecast sections. Cover
 Keep the opening news lede as its own paragraph, then begin the detailed
-three-day forecast in a new paragraph.
+seven-day forecast in a new paragraph.
 the four horizons: Next 3 Days, Days 4–7, Days 8–14, and Weeks 3–4, but write
 them as connected prose without forecast-section headings. Distinguish
 Use natural reader language for the longer range: say "next week" or "the
