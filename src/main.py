@@ -159,9 +159,33 @@ def build_report() -> dict:
             "monthly_outlook": outlooks[3],
             "seasonal_outlook": outlooks[4],
         },
+        "snowmaking": _snowmaking_api_payload(location_name, short_term, resorts),
         "forecast_horizon_hours": 384,
         "cities": cities,
         "vermont_resorts": resorts,
+    }
+
+
+def _snowmaking_api_payload(
+    location_name: str, location_forecast: dict, resorts: list[dict]
+) -> dict:
+    """Expose snowmaking windows in a compact, consumer-facing API shape."""
+    entries = []
+    for forecast in [location_forecast, *resorts]:
+        guidance = forecast.get("snowmaking_guidance")
+        if not guidance:
+            continue
+        entries.append(
+            {
+                "name": forecast.get("city") or forecast.get("name") or location_name,
+                "best_window": guidance.get("best_window"),
+                "windows": guidance.get("windows", []),
+            }
+        )
+    return {
+        "threshold_wet_bulb_c": -2.2,
+        "threshold_wet_bulb_f": 28.0,
+        "locations": entries,
     }
 
 

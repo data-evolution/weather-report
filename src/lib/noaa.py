@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import math
 import os
 import re
 import threading
@@ -107,6 +108,91 @@ def _grid_total(
     return round(total, 2) if found else None
 
 
+def _grid_value_at(values: list[dict], valid_time: str) -> float | None:
+    """Return the grid value whose validity interval contains a forecast time."""
+    try:
+        target = datetime.fromisoformat(valid_time.replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    for item in values:
+        value = item.get("value")
+        interval = item.get("validTime", "")
+        try:
+            interval_start, duration_value = interval.split("/", 1)
+            interval_start = datetime.fromisoformat(interval_start.replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            continue
+        duration_match = DURATION_PATTERN.fullmatch(duration_value)
+        if not duration_match or value is None:
+            continue
+        duration = timedelta(
+            days=float(duration_match.group("days") or 0),
+            hours=float(duration_match.group("hours") or 0),
+            minutes=float(duration_match.group("minutes") or 0),
+            seconds=float(duration_match.group("seconds") or 0),
+        )
+        if interval_start <= target < interval_start + duration:
+            return float(value)
+    return None
+
+
+def _wet_bulb_temperature_c(temperature_c: float | None, dewpoint_c: float | None) -> float | None:
+    """Estimate wet-bulb temperature from air temperature and dew point.
+
+    Stull's approximation is accurate for ordinary near-surface conditions and
+    avoids introducing a psychrometric dependency into the report pipeline.
+    """
+    if temperature_c is None or dewpoint_c is None:
+        return None
+    relative_humidity = 100 * math.exp(
+        17.625 * dewpoint_c / (243.04 + dewpoint_c)
+        - 17.625 * temperature_c / (243.04 + temperature_c)
+    )
+    relative_humidity = max(1.0, min(100.0, relative_humidity))
+    wet_bulb = (
+        temperature_c * math.atan(0.151977 * math.sqrt(relative_humidity + 8.313659))
+        + math.atan(temperature_c + relative_humidity)
+        - math.atan(relative_humidity - 1.676331)
+        + 0.00391838 * relative_humidity ** 1.5 * math.atan(0.023101 * relative_humidity)
+        - 4.686035
+    )
+    return round(wet_bulb, 1)
+
+
+def _snowmaking_guidance(periods: list[dict]) -> dict:
+    """Summarize forecast periods favorable for snowmaking."""
+    threshold_c = -2.2
+    windows = []
+    current = []
+    for period in periods + [{}]:
+        wet_bulb_c = period.get("wet_bulb_temperature_c")
+        if wet_bulb_c is not None and wet_bulb_c <= threshold_c:
+            current.append(period)
+            continue
+        if not current:
+            continue
+        values = [item["wet_bulb_temperature_c"] for item in current]
+        windows.append(
+            {
+                "start_time": current[0]["time"],
+                "end_time": current[-1]["time"],
+                "duration_hours": len(current),
+                "minimum_wet_bulb_c": min(values),
+                "mean_wet_bulb_c": round(sum(values) / len(values), 1),
+                "minimum_wet_bulb_f": round(min(values) * 9 / 5 + 32, 1),
+            }
+        )
+        current = []
+    windows.sort(key=lambda window: (-window["duration_hours"], window["mean_wet_bulb_c"]))
+    return {
+        "threshold_wet_bulb_c": threshold_c,
+        "threshold_wet_bulb_f": 28.0,
+        "status": "available" if windows else "none",
+        "best_window": windows[0] if windows else None,
+        "windows": windows,
+    }
+
+
 def hourly_forecast(city: str, latitude: float, longitude: float, hours: int = 72) -> dict:
     """Resolve a location through NWS and return its first forecast hours."""
     if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
@@ -115,6 +201,7 @@ def hourly_forecast(city: str, latitude: float, longitude: float, hours: int = 7
     properties = points["properties"]
     forecast = _get(properties["forecastHourly"])
     grid = _get(properties["forecastGridData"])
+    dewpoint_values = (grid["properties"].get("dewpoint") or {}).get("values") or []
     pressure_values = (grid["properties"].get("pressure") or {}).get("values") or []
     pressure_pa = pressure_values[0].get("value") if pressure_values else None
     pressure_hpa = pressure_pa / 100 if pressure_pa is not None else None
@@ -139,6 +226,8 @@ def hourly_forecast(city: str, latitude: float, longitude: float, hours: int = 7
             temperature_f = temperature * 9 / 5 + 32
         else:
             temperature_c = temperature_f = None
+        dewpoint_c = _grid_value_at(dewpoint_values, period.get("startTime"))
+        wet_bulb_c = _wet_bulb_temperature_c(temperature_c, dewpoint_c)
         wind_speed = period.get("windSpeed")
         wind_speed_pattern = r"(\d+(?:\.\d+)?)\s*(mph|km/h|kph|knots?)"
         wind_range_match = re.search(
@@ -175,6 +264,10 @@ def hourly_forecast(city: str, latitude: float, longitude: float, hours: int = 7
                 "temperature_c": round(temperature_c, 1) if temperature_c is not None else None,
                 "temperature_f": round(temperature_f, 1) if temperature_f is not None else None,
                 "temperature_unit": temperature_unit,
+                "wet_bulb_temperature_c": wet_bulb_c,
+                "wet_bulb_temperature_f": (
+                    round(wet_bulb_c * 9 / 5 + 32, 1) if wet_bulb_c is not None else None
+                ),
                 "precipitation_probability": (
                     period.get("probabilityOfPrecipitation") or {}
                 ).get("value"),
@@ -206,6 +299,7 @@ def hourly_forecast(city: str, latitude: float, longitude: float, hours: int = 7
         "source_url": API_ROOT,
         "confidence": None,
         "periods": periods,
+        "snowmaking_guidance": _snowmaking_guidance(periods),
         # NWS grid QPF is kg/m² (equivalent to mm); snowfall is metres.
         "rain_total_in": _grid_total(qpf, 0.0393701, forecast_start, hours),
         "snowfall_total_in": _grid_total(snowfall, 39.3701, forecast_start, hours),
