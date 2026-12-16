@@ -71,6 +71,12 @@ class NoaaClientTests(unittest.TestCase):
         grid = {
             "properties": {
                 "pressure": {"values": [{"value": 100000}]},
+                "dewpoint": {
+                    "values": [
+                        {"validTime": "2026-01-01T05:00:00Z/PT1H", "value": -2.0},
+                        {"validTime": "2026-01-01T06:00:00Z/PT1H", "value": -1.0},
+                    ]
+                },
                 "quantitativePrecipitation": {
                     "values": [
                         {"validTime": "2026-01-01T05:00:00Z/PT1H", "value": 25.4},
@@ -92,6 +98,8 @@ class NoaaClientTests(unittest.TestCase):
 
         period = result["periods"][0]
         self.assertEqual(period["temperature_c"], 0)
+        self.assertEqual(period["wet_bulb_temperature_c"], -1.2)
+        self.assertEqual(period["wet_bulb_temperature_f"], 29.8)
         self.assertEqual(period["wind_speed_m_s"], 4.47)
         self.assertEqual(period["wind_direction_degrees"], 315)
         celsius_period = result["periods"][1]
@@ -111,6 +119,18 @@ class NoaaClientTests(unittest.TestCase):
     def test_forecast_freshness_is_reported(self):
         self.assertEqual(noaa._freshness_status(None), "freshness_unknown")
         self.assertEqual(noaa._freshness_status("2020-01-01T00:00:00+00:00"), "stale")
+
+    def test_snowmaking_guidance_selects_coldest_sustained_window(self):
+        periods = [
+            {"time": "2026-01-01T00:00:00Z", "wet_bulb_temperature_c": -2.5},
+            {"time": "2026-01-01T01:00:00Z", "wet_bulb_temperature_c": -3.0},
+            {"time": "2026-01-01T02:00:00Z", "wet_bulb_temperature_c": -1.0},
+            {"time": "2026-01-01T03:00:00Z", "wet_bulb_temperature_c": -4.0},
+        ]
+        guidance = noaa._snowmaking_guidance(periods)
+        self.assertEqual(guidance["status"], "available")
+        self.assertEqual(guidance["best_window"]["duration_hours"], 2)
+        self.assertEqual(guidance["best_window"]["minimum_wet_bulb_c"], -3.0)
 
 
 if __name__ == "__main__":

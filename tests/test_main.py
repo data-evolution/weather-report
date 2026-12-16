@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import main
-from main import build_report
+from main import _snowmaking_api_payload, build_report
 
 
 class ReportLocationTests(unittest.TestCase):
@@ -29,6 +29,19 @@ class ReportLocationTests(unittest.TestCase):
         gfs.assert_not_called()
         gefs.assert_not_called()
         cpc.assert_not_called()
+
+
+class SnowmakingApiTests(unittest.TestCase):
+    def test_exposes_best_and_all_windows_for_location_and_resorts(self):
+        window = {"start_time": "2026-01-01T00:00:00Z", "duration_hours": 4}
+        payload = _snowmaking_api_payload(
+            "Boston",
+            {"city": "Boston", "snowmaking_guidance": {"best_window": window, "windows": [window]}},
+            [{"name": "Killington", "snowmaking_guidance": {"best_window": window, "windows": [window]}}],
+        )
+        self.assertEqual(payload["threshold_wet_bulb_f"], 28.0)
+        self.assertEqual([item["name"] for item in payload["locations"]], ["Boston", "Killington"])
+        self.assertEqual(payload["locations"][0]["best_window"], window)
 
     def test_non_finite_coordinates_are_rejected(self):
         with (

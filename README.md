@@ -54,8 +54,13 @@ Northeast-focused fallback is written. Cloud Storage upload remains optional via
 
 - **Short-term, days 1–7:** [NWS hourly forecast API](https://api.weather.gov),
   including
-  temperature, precipitation probability, wind, pressure, and precipitation and
-  snowfall totals where NWS grid data provides them.
+  air temperature, estimated wet-bulb temperature, precipitation probability,
+  wind, pressure, and precipitation and snowfall totals where NWS grid data
+  provides them. Wet-bulb temperature is estimated from NWS temperature and dew
+  point using Stull's approximation.
+  The report also identifies contiguous snowmaking windows at or below 28 °F
+  wet-bulb temperature and ranks the longest sustained window first, with colder
+  windows preferred when durations are equal.
 - **Medium-term, days 8–16:** regional [GFS 0.25-degree](https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl)
   and [GEFS 0.5-degree](https://nomads.ncep.noaa.gov/cgi-bin/filter_gefs_atmos_0p50a.pl)
   subsets from NOAA NOMADS. GFS is sampled every six hours; GEFS summarizes up
@@ -82,6 +87,10 @@ pipeline-provided date. The LLM receives the complete dataset
 and is instructed to put Events first, followed by the four forecast horizons. A
 failed source is represented as unavailable without suppressing results from the
 other providers.
+
+The report JSON exposes snowmaking windows at the top-level `snowmaking` key.
+Each location includes `best_window` and all qualifying `windows`, with ISO
+timestamps, duration, and wet-bulb temperatures.
 
 ## Forecast limitations
 

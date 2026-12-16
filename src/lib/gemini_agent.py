@@ -63,8 +63,13 @@ United States. Cover the regional outlook, using the city and resort reports,
 the days 1–7 forecast, days 8–16 model forecasts, and any available CPC outlooks.
 Discuss Vermont ski resorts as one part of the regional picture, not as the sole
 focus. Emphasize meaningful regional differences, storm timing, precipitation
-and snowfall, temperatures, wind, hazards, and travel impacts. Never invent a
+and snowfall, temperatures (including wet-bulb temperature when supplied), wind,
+hazards, and travel impacts. Never invent a
 value; say 'not available' when needed.
+When snowmaking guidance is supplied, identify the best forecast snowmaking
+window for the representative location or resorts when relevant. Use the
+provided best window and wet-bulb threshold; do not calculate or invent a
+different window.
 
 When a source is unavailable, use clear reader-facing language such as "GFS and
 GEFS guidance for Days 8–16 is not available." Do not mention internal decoding,
@@ -88,7 +93,7 @@ URLs.
 If it is unavailable or empty, say that Killington event information is not
 available rather than inventing events.
 
-Write a 650-to-750-word, readable Markdown report suitable for direct rendering
+Write a 400-to-500-word, readable Markdown report suitable for direct rendering
 on a webpage, using exactly five paragraphs. Use the generated title as the
 only article headline. Prioritize regional impacts and omit exhaustive
 city-by-city figures; include only the most meaningful representative values.
@@ -129,19 +134,24 @@ metadata, or any other fields.
 Resorts: {json.dumps(RESORTS)}
 NOAA report: {json.dumps(report, separators=(',', ':'))}
 """
-    response = client.models.generate_content(
-        model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
-        contents=prompt,
-        config=GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema={
-                "type": "OBJECT",
-                "properties": {
-                    "title": {"type": "STRING"},
-                    "markdown": {"type": "STRING"},
+    try:
+        response = client.models.generate_content(
+            model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
+            contents=prompt,
+            config=GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema={
+                    "type": "OBJECT",
+                    "properties": {
+                        "title": {"type": "STRING"},
+                        "markdown": {"type": "STRING"},
+                    },
+                    "required": ["title", "markdown"],
                 },
-                "required": ["title", "markdown"],
-            },
-        ),
-    )
-    return json.loads(response.text)
+            ),
+        )
+        return json.loads(response.text)
+    except Exception:
+        # Keep data collection usable when credentials, quota, or the model API
+        # is unavailable; the raw weather report is still valuable locally.
+        return _fallback(report)
