@@ -119,6 +119,15 @@ as "NOAA data show" when appropriate. Write like a reporter, not a data dump or
 promotional resort advertisement. Do not overstate long-range certainty. Do not
 include a Sources section in the article.
 
+The opening lede must give readers a direct planning recommendation for the
+next two weeks: say whether they should go, avoid going, or go only during a
+specific window, and name the best timing when the supplied data support it.
+Base this recommendation on weather, snow, hazards, travel conditions, and
+resort conditions in the supplied data. If the two-week signal is too uncertain
+for a firm recommendation, say so plainly and give the safest practical choice.
+Keep this recommendation in the first paragraph rather than leaving it for the
+forecast paragraphs.
+
 Begin the article with the standard `PRINCETON, N.J.` dateline, then continue
 with the news lede. Do not include a byline or publication date in the article body.
 
