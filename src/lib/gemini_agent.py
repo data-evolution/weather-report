@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections import Counter
 from typing import Any
 
 
@@ -36,6 +37,139 @@ def _fallback(report: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _compact_periods(periods: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Summarize hourly periods by day before sending them to the language model."""
+    by_day: dict[str, list[dict[str, Any]]] = {}
+    for period in periods:
+        timestamp = period.get("time") or period.get("valid_time")
+        day = str(timestamp)[:10] if timestamp else "unknown"
+        by_day.setdefault(day, []).append(period)
+
+    compact = []
+    for day, entries in by_day.items():
+        temperatures = [
+            item["temperature_f"]
+            for item in entries
+            if isinstance(item.get("temperature_f"), (int, float))
+        ]
+        precipitation = [
+            item["precipitation_probability"]
+            for item in entries
+            if isinstance(item.get("precipitation_probability"), (int, float))
+        ]
+        conditions = [item.get("short_forecast") for item in entries if item.get("short_forecast")]
+        summary: dict[str, Any] = {"date": day}
+        if temperatures:
+            summary.update(low_f=min(temperatures), high_f=max(temperatures))
+        for key in ("temperature_c", "precipitation_mm", "snow_water_equivalent_mm"):
+            values = [
+                item[key]
+                for item in entries
+                if isinstance(item.get(key), (int, float))
+            ]
+            if not values:
+                continue
+            if key == "temperature_c":
+                summary["low_c"] = min(values)
+                summary["high_c"] = max(values)
+            else:
+                summary[f"total_{key}"] = round(sum(values), 2)
+        wind = [
+            item["wind_speed_m_s"]
+            for item in entries
+            if isinstance(item.get("wind_speed_m_s"), (int, float))
+        ]
+        if wind:
+            summary["max_wind_m_s"] = max(wind)
+        if precipitation:
+            summary["max_precipitation_probability"] = max(precipitation)
+        if conditions:
+            summary["conditions"] = Counter(conditions).most_common(1)[0][0]
+        compact.append(summary)
+    return compact
+
+
+def _compact_location(forecast: dict[str, Any]) -> dict[str, Any]:
+    """Keep editorially useful location data while dropping repeated hourly detail."""
+    compact: dict[str, Any] = {
+        key: forecast[key]
+        for key in ("city", "name", "status", "snowfall_total_in", "rain_total_in")
+        if key in forecast
+    }
+    if forecast.get("snowmaking_guidance"):
+        guidance = forecast["snowmaking_guidance"]
+        compact["snowmaking_guidance"] = {
+            key: guidance[key]
+            for key in ("status", "threshold_wet_bulb_f", "best_window", "windows")
+            if key in guidance
+        }
+    if forecast.get("periods"):
+        compact["daily_forecast"] = _compact_periods(forecast["periods"])
+    if forecast.get("error"):
+        compact["error"] = forecast["error"]
+    return compact
+
+
+def _compact_report(report: dict[str, Any]) -> dict[str, Any]:
+    """Create a small editorial payload without changing the stored raw report."""
+    forecast = report.get("forecast", {})
+    compact_forecast = {}
+    for section_name, section in forecast.items():
+        if not isinstance(section, dict):
+            compact_forecast[section_name] = section
+            continue
+        compact_section = {
+            key: section[key]
+            for key in ("label", "forecast_type", "source", "status", "confidence")
+            if key in section
+        }
+        if isinstance(section.get("forecast"), dict):
+            compact_section["forecast"] = _compact_location(section["forecast"])
+        if section.get("ensemble_uncertainty"):
+            ensemble = section["ensemble_uncertainty"]
+            compact_section["ensemble_uncertainty"] = {
+                **{
+                    key: ensemble[key]
+                    for key in ("status", "confidence")
+                    if key in ensemble
+                },
+                "periods": ensemble.get("periods", []),
+            }
+        if section.get("cpc_outlooks"):
+            compact_section["cpc_outlooks"] = section["cpc_outlooks"]
+        compact_forecast[section_name] = compact_section
+
+    events = report.get("events", {})
+    compact_events = {
+        key: events[key]
+        for key in ("status", "events")
+        if key in events
+    }
+    if isinstance(compact_events.get("events"), list):
+        compact_events["events"] = [
+            {
+                key: event[key]
+                for key in ("title", "start", "end", "location", "category", "url", "forecast_window")
+                if key in event
+            }
+            for event in compact_events["events"]
+            if isinstance(event, dict)
+        ]
+
+    return {
+        "region": report.get("region"),
+        "location": report.get("location"),
+        "source": report.get("source"),
+        "forecast": compact_forecast,
+        "snowmaking": report.get("snowmaking"),
+        "events": compact_events,
+        "cities": [_compact_location(city) for city in report.get("cities", [])],
+        "vermont_resorts": [
+            _compact_location(resort) for resort in report.get("vermont_resorts", [])
+        ],
+    }
+
+
 def generate_ski_brief(report: dict[str, Any]) -> dict[str, Any]:
     """Generate a structured resort briefing with Gemini on Vertex AI."""
     project = os.getenv("GOOGLE_CLOUD_PROJECT")
@@ -55,6 +189,7 @@ def generate_ski_brief(report: dict[str, Any]) -> dict[str, Any]:
     else:
         client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
+    editorial_report = _compact_report(report)
     prompt = f"""
 You are a careful Northeast weather reporter writing a publishable regional news
 article. Use
@@ -143,7 +278,7 @@ heading. Do not return arrays, objects,
 metadata, or any other fields.
 
 Resorts: {json.dumps(RESORTS)}
-NOAA report: {json.dumps(report, separators=(',', ':'))}
+NOAA report: {json.dumps(editorial_report, separators=(',', ':'))}
 """
     try:
         response = client.models.generate_content(
